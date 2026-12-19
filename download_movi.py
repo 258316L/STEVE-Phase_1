@@ -20,7 +20,7 @@ args = parser.parse_args()
 ds, ds_info = tfds.load(f"movi_{args.level}/{args.image_size}x{args.image_size}:{args.version}", data_dir="gs://kubric-public/tfds", with_info=True)
 train_iter = iter(tfds.as_numpy(ds[args.split]))
 
-to_tensor = transforms.ToTensor()
+to_tensor = transforms.Compose([transforms.ToPILImage(), transforms.Resize(64), transforms.ToTensor()])
 
 b = 0
 for record in train_iter:
@@ -37,3 +37,4 @@ for record in train_iter:
         vutils.save_image(img, os.path.join(path_vid, f"{t:08}_image.png"))
 
     b += 1
+    if b >= 2000: break
