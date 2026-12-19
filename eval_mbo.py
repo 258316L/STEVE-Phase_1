@@ -1,6 +1,7 @@
 import argparse, numpy as np, torch
 import torch.nn.functional as F
 from torch.utils.data import DataLoader
+from degrade import degrade
 from steve import STEVE
 from data import GlobVideoDatasetWithMasks
 from ari import evaluate_ari
@@ -28,6 +29,8 @@ ap.add_argument('--num_decoder_blocks', type=int, default=8)
 ap.add_argument('--num_decoder_heads', type=int, default=4)
 ap.add_argument('--d_model', type=int, default=192)
 ap.add_argument('--dropout', type=int, default=0.1)
+ap.add_argument('--blur_sigma', type=float, default=0.0)
+ap.add_argument('--color', type=float, default=1.0)
 args = ap.parse_args()
 torch.manual_seed(args.seed)
 
@@ -43,6 +46,7 @@ aris, mbos = [], []
 with torch.no_grad():
     for video, true_masks in dl:
         video = video.cuda()
+        video = degrade(video, args.blur_sigma, args.color)
         _, _, pm = model.encode(video)
         pred = pm.permute(0, 2, 1, 3, 4, 5).flatten(start_dim=2)
         true = true_masks.permute(0, 2, 1, 3, 4, 5)[:, 1:].flatten(start_dim=2).cuda()

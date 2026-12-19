@@ -5,6 +5,7 @@ import torch
 
 from torch.utils.data import DataLoader
 
+from degrade import degrade
 from steve import STEVE
 from data import GlobVideoDatasetWithMasks
 from ari import evaluate_ari
@@ -42,6 +43,8 @@ parser.add_argument('--num_decoder_heads', type=int, default=4)
 parser.add_argument('--d_model', type=int, default=192)
 parser.add_argument('--dropout', type=int, default=0.1)
 
+parser.add_argument('--blur_sigma', type=float, default=0.0)
+parser.add_argument('--color', type=float, default=1.0)
 args = parser.parse_args()
 
 torch.manual_seed(args.seed)
@@ -76,6 +79,7 @@ with torch.no_grad():
     fgaris = []
     for batch, (video, true_masks) in enumerate(eval_loader):
         video = video.cuda()
+        video = degrade(video, args.blur_sigma, args.color)
 
         fgaris_b = []
         for model in models:

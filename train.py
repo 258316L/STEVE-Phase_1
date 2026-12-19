@@ -15,6 +15,7 @@ from datetime import datetime
 
 from steve import STEVE
 from data import GlobVideoDataset
+from degrade import degrade, cur_params
 from utils import cosine_anneal, linear_warmup
 
 
@@ -30,6 +31,10 @@ parser.add_argument('--ep_len', type=int, default=3)
 parser.add_argument('--checkpoint_path', default='checkpoint.pt.tar')
 parser.add_argument('--data_path', default='data/*')
 parser.add_argument('--val_data_path', default=None)
+parser.add_argument('--blur_sigma', type=float, default=0.0)
+parser.add_argument('--color', type=float, default=1.0)
+parser.add_argument('--curriculum_epochs', type=int, default=0)
+parser.add_argument('--init_model', default=None)
 parser.add_argument('--log_path', default='logs/')
 
 parser.add_argument('--lr_dvae', type=float, default=3e-4)
@@ -93,6 +98,8 @@ val_epoch_size = len(val_loader)
 log_interval = train_epoch_size // 5
 
 model = STEVE(args)
+if args.init_model:
+    model.load_state_dict(torch.load(args.init_model, map_location='cpu'))
 
 if os.path.isfile(args.checkpoint_path):
     checkpoint = torch.load(args.checkpoint_path, map_location='cpu')
@@ -177,6 +184,8 @@ for epoch in range(start_epoch, args.epochs):
 
         video = video.cuda()
 
+        video = degrade(video, *cur_params(epoch, args))
+
         optimizer.zero_grad()
         
         (recon, cross_entropy, mse, attns) = model(video, tau, args.hard)
@@ -218,6 +227,7 @@ for epoch in range(start_epoch, args.epochs):
 
         for batch, video in enumerate(val_loader):
             video = video.cuda()
+            video = degrade(video, *cur_params(epoch, args))
 
             (recon, cross_entropy, mse, attns) = model(video, tau, args.hard)
 
