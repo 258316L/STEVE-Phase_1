@@ -1,57 +1,53 @@
+# Object-centric learning with developmental constraints
 
-# STEVE: Slot-Transformer for Videos 
-*NeurIPS 2022*
+Based on the official STEVE code (Singh et al., NeurIPS 2022): https://github.com/singhgautam/steve
 
-#### [[arXiv](https://arxiv.org/abs/2205.14065)] [[project](https://sites.google.com/view/slot-transformer-for-videos)]
+Branches: `master` is the original STEVE code, `phase1` is Phase 1 (this README), `phase2` is added later.
 
-This is the **official PyTorch implementation** of the STEVE model and its training script. We also provide a downloader script for the MOVi datasets.
+## Phase 1: STEVE on MOVi-A (64x64)
 
-<img src="https://i.imgur.com/P6seoRd.gif">
+| Dataset | Model | Input | FG-ARI |
+|---|---|---|---|
+| MOVi-A (100 validation videos) | STEVE | 64x64 | **54.9** |
 
-### Authors
-Gautam Singh and Yi-Fu Wu and Sungjin Ahn
+FG-ARI is on a 0-100 scale, computed by `eval_fgari_video.py` (from the authors' `evaluate` branch) over 6-frame clips, with the background excluded. This is a single run (seed 0), so the number may vary by a few points across seeds.
 
-### Dataset
-Any of the MOVi-A/B/C/D/E datasets can be downloaded using the script `download_movi.py`. The remaining datasets used in the paper i.e., CATER-Tex, MOVi-Tex, MOVi-Solid, Youtube-Traffic and Youtube-Aquarium, shall be released soon.
+### Environment
+Kaggle notebook, Python 3.13, 2 GPUs (data-parallel). Extra packages: `moviepy`, `tensorboard`, `tensorflow_datasets` (preinstalled on Kaggle).
 
-### Training
-To train the model, simply execute:
-```bash
-python train.py
+### 1. Data
+The 64x64 variant of MOVi-A is not published, so the 128x128 version is downloaded and resized to 64x64 when saved.
+
+Changes made to the authors' scripts:
+- `download_movi.py`: frames resized with `transforms.Resize(64)`, and the download stops after 2000 videos.
+- `download_movi_with_masks.py`: frames resized the same way, masks resized to 64x64 with nearest-neighbour interpolation, and the download stops after 100 videos.
+
 ```
-Check `train.py` to see the full list of training arguments. You can use the `--data_path` argument to point to the path of your dataset.
-
-### Outputs
-The training code produces Tensorboard logs. To see these logs, run Tensorboard on the logging directory that was provided in the training argument `--log_path`. These logs contain the training loss curves and visualizations of reconstructions and object attention maps.
-
-### Packages Required
-The following packages may need to be installed first.
-- [PyTorch](https://pytorch.org/)
-- [TensorBoard](https://pypi.org/project/tensorboard/) for logging.
-- [MoviePy](https://pypi.org/project/moviepy/) to produce video visualizations in the tensorboard logs.
-
-### Code Files
-This repository provides the following files.
-- `train.py` contains the training script.
-- `steve.py` provides the model class for STEVE.
-- `data.py` contains the dataset class.
-- `download_movi.py` contains code to download the MOVi-A/B/C/D/E datasets.
-- `dvae.py` provides the model class for Discrete-VAE.
-- `transformer.py` provides the model classes for Transformer.
-- `utils.py` provides helper classes and functions.
-
-### Evaluation
-See the branch named `evaluate` for the evaluation scripts.
-
-### Citation
+python download_movi.py --level a --split train --image_size 128 --out_path movi_a/train
+python download_movi_with_masks.py --level a --split validation --image_size 128 --out_path eval_data
 ```
-@inproceedings{
-  singh2022simple,
-  title={Simple Unsupervised Object-Centric Learning for Complex and Naturalistic Videos},
-  author={Gautam Singh and Yi-Fu Wu and Sungjin Ahn},
-  booktitle={Advances in Neural Information Processing Systems},
-  editor={Alice H. Oh and Alekh Agarwal and Danielle Belgrave and Kyunghyun Cho},
-  year={2022},
-  url={https://openreview.net/forum?id=eYfIM88MTUE}
-}
+
+Training uses the 70/15/15 split built into `data.py` (1400 train videos used for training). Evaluation uses the 100 videos in `eval_data`.
+
+### 2. Training
 ```
+python train.py --image_size 64 --data_path "movi_a/train/*" --batch_size 24 \
+  --epochs 30 --lr_warmup_steps 2100 --tau_steps 2100 --lr_half_life 17500 \
+  --log_path logs_p1 --checkpoint_path none.pt.tar
+```
+- 30 epochs x 466 steps = about 14k steps (the original recipe uses 200k steps at 128x128).
+- Warmup, temperature and LR-decay steps are scaled to the shorter run. All other hyperparameters are the defaults in `train.py`.
+- About 4.5 minutes per epoch on 2 GPUs.
+- Resuming: `train.py` saves `checkpoint.pt.tar` in `logs_p1/<timestamp>/` after every epoch. Re-run the same command with `--checkpoint_path` pointing to that file.
+
+### 3. Evaluation
+```
+python eval_fgari_video.py --image_size 64 --data_path "eval_data/*" \
+  --trained_model_paths logs_p1/<timestamp>/best_model.pt --batch_size 8
+```
+The last printed `FG-ARI MEAN` is the reported number.
+
+### Notes and limitations
+- Shorter training and lower resolution than the paper, so scores are lower than the published ones.
+- Single seed.
+- `<add anything else, e.g. the best epoch of your final model>`
